@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>钢镚遥控器</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #161b22;
+  --border: #30363d;
+  --text: #c9d1d9;
+  --muted: #8b949e;
+  --accent: #58a6ff;
+  --green: #238636;
+  --red: #da3633;
+  --purple: #7c3aed;
+  --orange: #d29922;
+  --joy-ring: #21262d;
+  --joy-fill: #1a1a2e;
+  --stick: #58a6ff;
+  --stick-active: #79c0ff;
+  --slider-track: #21262d;
+  --slider-fill: #238636;
+  --radius: 12px;
+  --joy-size: min(18vw, 80px);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;touch-action:manipulation}
+body{
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  display: flex; flex-direction: column;
+  height: 100dvh;
+}
+
+/* ── Speed Slider ── */
+.speed-bar {
+  padding: 6px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+  flex-shrink: 0;
+}
+.speed-label {
+  font-size: 0.7rem; color: var(--muted);
+  white-space: nowrap;
+}
+.speed-slider {
+  flex: 1;
+  -webkit-appearance: none; appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--slider-fill) 0%, var(--slider-fill) var(--pct), var(--slider-track) var(--pct), var(--slider-track) 100%);
+  outline: none;
+}
+.speed-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(88,166,255,0.3);
+}
+.speed-val {
+  font-size: 0.8rem; font-weight: 700; color: var(--accent);
+  min-width: 36px; text-align: right;
+}
+
+/* ── Main: Joysticks + Map ── */
+.main-area {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  min-height: 0;
+}
+.joy-panel {
+  flex: 0 0 auto;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 4px;
+}
+.joy-label {
+  font-size: 0.6rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.5px;
+}
+.joystick {
+  position: relative;
+  width: var(--joy-size); height: var(--joy-size);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--joy-fill) 0%, var(--joy-ring) 100%);
+  border: 2px solid var(--border);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.joystick .stick {
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 40%; height: 40%;
+  margin: -20% 0 0 -20%;
+  background: var(--stick);
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(88,166,255,0.4);
+  transition: background 0.1s;
+}
+.joystick.active .stick { background: var(--stick-active); box-shadow: 0 0 14px rgba(88,166,255,0.6); }
+
+.map-wrap {
+  flex: 1;
+  position: relative;
+  background: var(--joy-fill);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  max-height: 100%;
+}
+#mapCanvas {
+  width: 100%; height: 100%;
+  display: block;
+}
+.map-hint {
+  position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%);
+  font-size: 0.6rem; color: var(--muted);
+  background: rgba(0,0,0,0.6); padding: 2px 8px; border-radius: 8px;
+  pointer-events: none;
+}
+
+/* ── Command Panel (collapsible) ── */
+.cmd-panel {
+  flex-shrink: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.cmd-toggle {
+  display: flex; align-items: center; justify-content: center;
+  gap: 6px;
+  padding: 6px;
+  font-size: 0.7rem; color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.cmd-toggle .arrow {
+  display: inline-block; transition: transform 0.2s;
+  font-size: 0.65rem;
+}
+.cmd-panel.open .cmd-toggle .arrow { transform: rotate(180deg); }
+
+.cmd-grid {
+  display: none;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 0 8px 8px;
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.3s ease, padding 0.3s ease;
+}
+.cmd-panel.open .cmd-grid {
+  display: grid;
+  max-height: 200px;
+  padding: 0 8px 8px;
+}
+.cmd-btn {
+  padding: 8px 4px;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.72rem; font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  min-height: 44px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px;
+  transition: opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.cmd-btn:active { opacity: 0.7; transform: scale(0.97); }
+.cmd-btn .icon { font-size: 1.1rem; }
+.btn-stand { background: #2563eb; }
+.btn-lie { background: #7c3aed; }
+.btn-passive { background: #dc2626; }
+.btn-climb { background: #ea580c; }
+.btn-handshake { background: #0891b2; }
+.btn-dance { background: #c026d3; }
+
+/* ── Status bar ── */
+.status-bar {
+  padding: 4px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 0.65rem; color: var(--muted);
+  flex-shrink: 0;
+}
+.status-pill {
+  padding: 2px 8px; border-radius: 10px;
+  font-size: 0.62rem; font-weight: 600;
+}
+.pill-ok { background: #1b4332; color: #4ecca3; }
+.pill-err { background: #4a1a1a; color: #ff6b6b; }
+.pill-warn { background: #4a3728; color: #ffa500; }
+
+/* ── Landscape tweaks ── */
+@media (orientation: landscape) {
+  .main-area { gap: 8px; padding: 8px; }
+  :root { --joy-size: min(20vh, 100px); }
+}
+@media (min-width: 768px) {
+  :root { --joy-size: 100px; }
+  .cmd-grid { grid-template-columns: repeat(6, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- Speed Slider -->
+<div class="speed-bar">
+  <span class="speed-label">⚡速度</span>
+  <input type="range" class="speed-slider" id="speedSlider" min="10" max="100" value="50"
+         oninput="onSpeed(this)" style="--pct:50%">
+  <span class="speed-val" id="speedVal">50%</span>
+</div>
+
+<!-- Main: Left Joy, Map, Right Joy -->
+<div class="main-area">
+  <div class="joy-panel">
+    <div class="joy-label">移动</div>
+    <div class="joystick" id="joyL">
+      <div class="stick"></div>
+    </div>
+  </div>
+
+  <div class="map-wrap" id="mapWrap">
+    <canvas id="mapCanvas" width="300" height="300"></canvas>
+    <div class="map-hint" id="mapHint">地图加载中...</div>
+  </div>
+
+  <div class="joy-panel">
+    <div class="joy-label">转向</div>
+    <div class="joystick" id="joyR">
+      <div class="stick"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Collapsible Commands -->
+<div class="cmd-panel open" id="cmdPanel">
+  <div class="cmd-toggle" onclick="toggleCmds()">
+    <span>🔧 SDK 命令</span>
+    <span class="arrow">▲</span>
+  </div>
+  <div class="cmd-grid">
+    <button class="cmd-btn btn-stand" onclick="sendCmd('stand')"><span class="icon">🦴</span>站立</button>
+    <button class="cmd-btn btn-lie" onclick="sendCmd('lie')"><span class="icon">😴</span>趴下</button>
+    <button class="cmd-btn btn-passive" onclick="sendCmd('passive')"><span class="icon">⛔</span>失能</button>
+    <button class="cmd-btn btn-climb" onclick="sendCmd('climb')"><span class="icon">🧗</span>爬高楼</button>
+    <button class="cmd-btn btn-handshake" onclick="sendCmd('handshake')"><span class="icon">🤝</span>握手</button>
+    <button class="cmd-btn btn-dance" onclick="sendCmd('dance')"><span class="icon">💃</span>跳舞</button>
+  </div>
+</div>
+
+<!-- Status -->
+<div class="status-bar">
+  <span>🔌 <span id="wsStatus">连接中</span></span>
+  <span class="status-pill pill-warn" id="safetyPill">--</span>
+  <span>🔋 <span id="battVal">--</span></span>
+</div>
+
+<script>
+// ── State ──
+const API = '/api';
+let speedFactor = 0.5;
+let teleopTimer = null;
+let ws = null;
+let safetyState = '--';
+
+// ── Speed Slider ──
+function onSpeed(el) {
+  speedFactor = el.value / 100;
+  el.style.setProperty('--pct', el.value + '%');
+  document.getElementById('speedVal').textContent = el.value + '%';
+}
+
+// ── Joystick ──
+function setupJoystick(id, onMove) {
+  const el = document.getElementById(id);
+  const stick = el.querySelector('.stick');
+  let active = false;
+  let tid = null;
+
+  function getPos(e) {
+    const t = e.touches ? e.touches[0] : e;
+    const r = el.getBoundingClientRect();
+    return { x: t.clientX - r.left - r.width/2, y: t.clientY - r.top - r.height/2 };
+  }
+
+  function start(e) {
+    e.preventDefault();
+    active = true;
+    el.classList.add('active');
+    move(e);
+  }
+
+  function move(e) {
+    if (!active) return;
+    e.preventDefault();
+    const {x, y} = getPos(e);
+    const maxR = el.offsetWidth / 2;
+    let dx = x, dy = y;
+    let d = Math.sqrt(dx*dx + dy*dy);
+    if (d > maxR) { dx = dx/d * maxR; dy = dy/d * maxR; d = maxR; }
+    stick.style.transform = `translate(${dx}px, ${dy}px)`;
+    onMove(dx / maxR, -dy / maxR, d / maxR);
+  }
+
+  function end(e) {
+    if (!active) return;
+    active = false;
+    el.classList.remove('active');
+    stick.style.transform = 'translate(0px, 0px)';
+    onMove(0, 0, 0);
+  }
+
+  el.addEventListener('touchstart', start, {passive: false});
+  el.addEventListener('touchmove', move, {passive: false});
+  el.addEventListener('touchend', end);
+  el.addEventListener('touchcancel', end);
+  el.addEventListener('mousedown', start);
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', end);
+}
+
+// ── Teleop ──
+let leftVx = 0, leftVy = 0, rightWz = 0;
+
+function applyTeleop() {
+  const vx = leftVx * speedFactor * 0.3;
+  const vy = leftVy * speedFactor * 0.3;
+  const wz = rightWz * speedFactor * 0.5;
+  fetch(API + '/teleop', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({vx, vy, wz})
+  }).catch(() => {});
+}
+
+function startTeleopLoop() {
+  stopTeleopLoop();
+  teleopTimer = setInterval(applyTeleop, 100);
+}
+
+function stopTeleopLoop() {
+  if (teleopTimer) { clearInterval(teleopTimer); teleopTimer = null; }
+}
+
+setupJoystick('joyL', (dx, dy, dist) => {
+  leftVx = dy; leftVy = -dx;  // Phase 8 修正: dx>0(推右)→vy负(右), dx<0(推左)→vy正(左)
+  if (dist > 0.01) {
+    if (!teleopTimer) startTeleopLoop();
+  } else {
+    leftVx = 0; leftVy = 0;
+    if (rightWz === 0 || (Math.abs(rightWz) < 0.01)) stopTeleopLoop();
+  }
+});
+
+setupJoystick('joyR', (dx, dy, dist) => {
+  // Right joystick: horizontal = rotation. dx>0 = right push = negative wz (clockwise)
+  rightWz = -dx;
+  if (dist > 0.01) {
+    if (!teleopTimer) startTeleopLoop();
+  } else {
+    rightWz = 0;
+    if (Math.abs(leftVx) < 0.01 && Math.abs(leftVy) < 0.01) stopTeleopLoop();
+  }
+});
+
+// ── Commands ──
+async function sendCmd(cmd) {
+  const map = {
+    stand: '/stand',
+    lie: '/lie',
+    passive: '/passive',
+    climb: '/climb',
+    handshake: '/handshake',
+    dance: '/dance',
+  };
+  const ep = map[cmd];
+  if (!ep) return;
+  try {
+    const r = await fetch(API + ep, {method: 'POST'});
+    const d = await r.json();
+    showToast(d.message || (d.ok ? '✅' : '❌'));
+  } catch(e) {
+    showToast('❌ 失败');
+  }
+}
+
+// ── Toast ──
+function showToast(msg) {
+  let t = document.getElementById('toast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'toast';
+    t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#161b22;color:#c9d1d9;padding:8px 20px;border-radius:20px;font-size:0.8rem;z-index:999;border:1px solid #30363d;pointer-events:none;transition:opacity 0.3s;';
+    document.body.appendChild(t);
+  }
+  t.textContent = msg;
+  t.style.opacity = '1';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => { t.style.opacity = '0'; }, 1500);
+}
+
+// ── Collapse ──
+function toggleCmds() {
+  document.getElementById('cmdPanel').classList.toggle('open');
+}
+
+// ── WebSocket ──
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(proto + '//' + location.host + '/ws');
+
+  ws.onopen = () => {
+    document.getElementById('wsStatus').textContent = '已连接';
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      if (msg.type === 'state') updateState(msg.data);
+      if (msg.type === 'map') drawMap(msg.data);
+    } catch(ex) {}
+  };
+
+  ws.onclose = () => {
+    document.getElementById('wsStatus').textContent = '断开';
+    setTimeout(connectWS, 2000);
+  };
+
+  ws.onerror = () => { ws.close(); };
+}
+
+function updateState(data) {
+  safetyState = data.safety_state || '--';
+  const pill = document.getElementById('safetyPill');
+  pill.textContent = safetyState;
+
+  if (safetyState === 'OK') { pill.className = 'status-pill pill-ok'; }
+  else if (safetyState === 'ESTOP' || safetyState === 'CMD_TIMEOUT') { pill.className = 'status-pill pill-err'; }
+  else { pill.className = 'status-pill pill-warn'; }
+
+  if (data.battery && data.battery.percentage != null) {
+    document.getElementById('battVal').textContent = (data.battery.percentage * 100).toFixed(0) + '%';
+  }
+
+  if (data.odom) {
+    document.getElementById('mapHint').textContent =
+      `📍 X:${data.odom.x.toFixed(2)} Y:${data.odom.y.toFixed(2)} θ:${(data.odom.yaw*57.3).toFixed(0)}°`;
+  }
+}
+
+// ── Map drawing ──
+let mapImage = null;
+function drawMap(data) {
+  if (!data || !data.grid) return;
+  const canvas = document.getElementById('mapCanvas');
+  const ctx = canvas.getContext('2d');
+  const info = data.info || {};
+
+  canvas.width = canvas.clientWidth || 300;
+  canvas.height = canvas.clientHeight || 300;
+
+  // Phase 9 修复: grid 是 base64 编码，先解码为 Uint8Array
+  let grid;
+  if (typeof data.grid === 'string') {
+    const binary = atob(data.grid);
+    grid = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) grid[i] = binary.charCodeAt(i);
+  } else {
+    grid = data.grid;
+  }
+
+  const w = info.width || 100;
+  const h = info.height || 100;
+  const N = w * h;
+  const scaleX = canvas.width / w;
+  const scaleY = canvas.height / h;
+  const s = Math.min(scaleX, scaleY);
+
+  const imgData = ctx.createImageData(w, h);
+  for (let i = 0; i < N && i < grid.length; i++) {
+    const v = grid[i];
+    const idx = i * 4;
+    if (v > 100 || v == 255) {
+      // 未知区域 → 灰色
+      imgData.data[idx] = 170; imgData.data[idx+1] = 170; imgData.data[idx+2] = 170;
+    } else if (v >= 65) {
+      // 障碍物 → 深色/暗红
+      imgData.data[idx] = 40; imgData.data[idx+1] = 40; imgData.data[idx+2] = 40;
+    } else {
+      // 可通行 → 白色 (0=free 映射为白)
+      const inv = 255 - v * 2.55;
+      imgData.data[idx] = inv; imgData.data[idx+1] = inv; imgData.data[idx+2] = inv;
+    }
+    imgData.data[idx+3] = 255;
+  }
+
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = w; offCanvas.height = h;
+  offCanvas.getContext('2d').putImageData(imgData, 0, 0);
+
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(offCanvas, 0, 0, w*s, h*s);
+
+  // Robot indicator
+  ctx.fillStyle = '#58a6ff';
+  ctx.beginPath();
+  ctx.arc(canvas.width/2, canvas.height/2, 4, 0, Math.PI*2);
+  ctx.fill();
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(canvas.width/2, canvas.height/2);
+  ctx.lineTo(canvas.width/2, canvas.height/2 - 10);
+  ctx.stroke();
+}
+
+// ── Init ──
+connectWS();
+
+// handle window resize for canvas
+window.addEventListener('resize', () => {
+  const c = document.getElementById('mapCanvas');
+  c.width = c.clientWidth;
+  c.height = c.clientHeight;
+});
+
+// Send zero on page unload
+window.addEventListener('beforeunload', () => {
+  stopTeleopLoop();
+  navigator.sendBeacon(API + '/teleop/stop');
+});
+</script>
+</body>
+</html>
